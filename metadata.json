@@ -1,0 +1,6 @@
+{
+  "name": "FasalSetu",
+  "description": "Crop to market, made clear. AI-assisted crop quality grading, price analytics, net-return comparison, and transparent procurement for Indian farmers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
