@@ -45,10 +45,12 @@ import { I18nProvider, useI18n } from './i18n';
 import { Header } from './components/Header';
 import { SidebarNav } from './components/SidebarNav';
 import { CropSelector } from './components/CropSelector';
+import { JourneyBar } from './components/JourneyBar';
 import { BottomNav } from './components/BottomNav';
 import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { BatchReportPayload, BatchReportView } from './components/BatchReportView';
 import { LoginScreen } from './screens/LoginScreen';
+import { LandingScreen } from './screens/LandingScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { QualityScreen } from './screens/QualityScreen';
 import { PricesScreen } from './screens/PricesScreen';
@@ -180,6 +182,7 @@ const FasalSetuShell: React.FC = () => {
   );
 
   const [user, setUser] = useState<AuthUser | null>(() => loadSessionUser());
+  const [showLanding, setShowLanding] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     const saved = loadSessionUser();
     return saved ? getDefaultTab(saved.role) : 'home';
@@ -492,6 +495,7 @@ const FasalSetuShell: React.FC = () => {
     setUser(null);
     setRouteNotice(null);
     setActiveTab('home');
+    setShowLanding(true);
   };
 
   const handleSelectTab = (requestedTab: TabId) => {
@@ -739,6 +743,14 @@ const FasalSetuShell: React.FC = () => {
   }
 
   if (!user) {
+    if (showLanding) {
+      return (
+        <LandingScreen
+          onGetStarted={() => setShowLanding(false)}
+          onStartDemo={handleStartDemo}
+        />
+      );
+    }
     return (
       <LoginScreen
         onLoginSuccess={handleLoginSuccess}
@@ -834,12 +846,26 @@ const FasalSetuShell: React.FC = () => {
           pageTitle={pageTitle}
         />
 
+        {user.role === 'farmer' && activeTab !== 'home' && (
+          <div className="w-full max-w-[1200px] mx-auto px-4">
+            <JourneyBar activeTab={activeTab} onSelect={handleSelectTab} />
+          </div>
+        )}
+
         <main className="flex-1 w-full max-w-[1200px] mx-auto p-4 pb-24 md:pb-8">
           {activeTab === 'home' && user.role === 'farmer' && (
             <HomeScreen
               crop={crop}
               bestMarket={bestMarket}
               effectiveBestPrice={effectiveBestPrice}
+              priceRecommendation={{
+                action:
+                  forecast.recommendation.action === 'HOLD'
+                    ? 'HOLD'
+                    : 'SELL_SOON',
+                holdUntilDate: forecast.recommendation.holdUntilDate,
+                pctAboveToday: forecast.recommendation.pctAboveToday,
+              }}
               officerUpdate={bestMarketOfficerUpdate}
               alerts={alerts}
               offlinePreview={offlinePreview}

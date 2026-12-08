@@ -8,11 +8,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+const GRADING_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
 interface RawGeminiGradePayload {
-  grade?: unknown;
-  quality_score?: unknown;
-  defect_percentage?: unknown;
+  total_items_visible?: unknown;
+  defective_items_count?: unknown;
   size_class?: unknown;
   defects_found?: unknown;
   explanation?: unknown;
@@ -21,13 +21,32 @@ interface RawGeminiGradePayload {
   photo_quality_note?: unknown;
 }
 
+interface GradeRules {
+  A?: { maxDefectPct?: number };
+  B?: { maxDefectPct?: number };
+}
+
+function readCount(value: unknown): number {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count < 0 || count > 5000) {
+    throw new Error('INVALID_JSON_OBJECT');
+  }
+  return Math.round(count);
+}
+
+function gradeFromRules(defectPct: number, rules: GradeRules): 'A' | 'B' | 'C' {
+  const aMax = Number(rules?.A?.maxDefectPct ?? 5);
+  const bMax = Number(rules?.B?.maxDefectPct ?? 15);
+  return defectPct <= aMax ? 'A' : defectPct <= bMax ? 'B' : 'C';
+}
+
 function clampNumber(val: unknown, min: number, max: number, fallback: number): number {
   const num = Number(val);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
 }
 
-function validateAndNormalizePayload(rawText: string) {
+function validateAndNormalizePayload(rawText: string, gradeRules: GradeRules) {
   const cleaned = rawText
     .replace(/^```json\s*/i, '')
     .replace(/^```\s*/i, '')
@@ -43,26 +62,41 @@ function validateAndNormalizePayload(rawText: string) {
     throw new Error('INVALID_JSON_OBJECT');
   }
 
-  const rawGrade = String(parsed.grade ?? '').trim().toUpperCase();
-  const normalizedGrade = rawGrade === 'A' || rawGrade === 'B' || rawGrade === 'C' ? rawGrade : 'B';
+  const isValidCropPhoto = parsed.is_valid_crop_photo === true;
+  if (!isValidCropPhoto) {
+    return {
+      grade: 'C' as const,
+      quality_score: 0,
+      defect_percentage: 0,
+      size_class: 'Unknown',
+      defects_found: [],
+      explanation: String(parsed.explanation || 'The photo does not clearly show the requested crop.').trim(),
+      confidence: 20,
+      is_valid_crop_photo: false,
+      photo_quality_note: String(parsed.photo_quality_note || 'Retake a clear photo of the requested produce.').trim(),
+      modelUsed: GRADING_MODEL,
+    };
+  }
 
-  const qualityScore = Math.round(clampNumber(parsed.quality_score, 0, 100, 75));
-  const defectPercentage = Number(clampNumber(parsed.defect_percentage, 0, 100, 8).toFixed(1));
-  const confidence = Math.round(clampNumber(parsed.confidence, 0, 100, 80));
+  const total = readCount(parsed.total_items_visible);
+  const bad = readCount(parsed.defective_items_count);
+  if (total < 1) throw new Error('INVALID_JSON_OBJECT');
+  if (bad > total) throw new Error('INVALID_JSON_OBJECT');
 
-  const isValidCropPhoto =
-    typeof parsed.is_valid_crop_photo === 'boolean'
-      ? parsed.is_valid_crop_photo
-      : String(parsed.is_valid_crop_photo).toLowerCase() !== 'false';
+  const defectPercentage = Number(Math.min(100, (bad / total) * 100).toFixed(1));
+  const normalizedGrade = gradeFromRules(defectPercentage, gradeRules);
+  let confidence = Math.round(clampNumber(parsed.confidence, 0, 100, 50));
+  if (total < 5) confidence = Math.min(confidence, 55);
+  const qualityScore = Math.round(clampNumber(100 - defectPercentage * 1.5, 0, 100, 70));
 
   const defectsFound = Array.isArray(parsed.defects_found)
     ? parsed.defects_found.map((d) => String(d).trim()).filter(Boolean).slice(0, 12)
     : [];
 
-  const sizeClass = String(parsed.size_class || 'Medium Uniform').trim() || 'Medium Uniform';
+  const sizeClass = String(parsed.size_class || 'Mixed').trim() || 'Mixed';
   const explanation =
     String(parsed.explanation || '').trim() ||
-    'AI-assisted inspection completed. The procurement officer decides the final grade.';
+    `Inspection counted ${bad} of ${total} visible items. The procurement officer decides the final grade.`;
   const photoQualityNote = String(parsed.photo_quality_note || '').trim();
 
   return {
@@ -75,7 +109,7 @@ function validateAndNormalizePayload(rawText: string) {
     confidence,
     is_valid_crop_photo: isValidCropPhoto,
     photo_quality_note: photoQualityNote,
-    modelUsed: 'gemini-4-hydrogen',
+    modelUsed: GRADING_MODEL,
   };
 }
 
@@ -154,22 +188,22 @@ async function createServer() {
         : 'English';
 
     const prompt = [
-      `You are an experienced agricultural produce quality inspector in an Indian mandi grading ${cropName} (crop id: ${cropId || cropName}).`,
-      `1. First check whether the photo actually shows ${cropName}. If the image shows a face, blank wall, text document, indoor room without produce, or a completely different crop (e.g. tomatoes when asked for ${cropName}), set is_valid_crop_photo = false, confidence = 20, and explain clearly in photo_quality_note and explanation.`,
-      `2. Check photo clarity: if the photo is blurry, dark, shadowed, or shot too far away to inspect surface defects reliably, set confidence below 60 (for example 35-55) and put a clear, short tip in photo_quality_note asking for a closer, brighter daylight photo. If clear, set photo_quality_note to "".`,
-      `3. Focus specifically on these ${cropName} defects: ${defectList}.`,
-      `4. Grading criteria: ${rulesSummary}`,
-      `5. Return a concise, plain-language explanation in ${targetLang} (for example: "Grade B because about 12% of visible onions have dark patches").`,
-      `6. For defects_found, list only visible defects observed, or an empty array if none are visible.`,
+      `You are a strict agricultural produce quality inspector in an Indian mandi grading ${cropName} (crop id: ${cropId || cropName}).`,
+      `STEP 1 - VALIDITY: Set is_valid_crop_photo=false, confidence=20, and explain in photo_quality_note if the photo does not clearly show ${cropName}. Faces, rooms, documents, or another crop are invalid.`,
+      `STEP 2 - PHOTO QUALITY: If blurry, dark, glare-heavy, too far away, or items overlap so they cannot be judged, set confidence 35-55 and give a short retake tip in photo_quality_note. Otherwise set photo_quality_note to "".`,
+      `STEP 3 - COUNT: Count only distinct ${cropName} items that are clearly visible and countable (total_items_visible). Then count how many show at least one of these defects: ${defectList} (defective_items_count). Do not guess hidden items or items outside the frame. If the items cannot be counted reliably, set confidence below 60 and explain the limitation.`,
+      `STEP 4 - DEFECTS: Report only defects you can actually see in defects_found. Ignore soil, shadows, and reflections.`,
+      `Grade bands for reference: ${rulesSummary}`,
+      `STEP 5 - EXPLANATION: Return 1-2 plain sentences in ${targetLang} that mention the counts, for example "5 of 40 onions show dark patches".`,
     ].join('\n');
 
     const callModelOnce = async () => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 18000);
+      const timer = setTimeout(() => controller.abort(), 25000);
 
       try {
         const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
+          model: GRADING_MODEL,
           contents: {
             parts: [
               {
@@ -184,22 +218,19 @@ async function createServer() {
             ],
           },
           config: {
+            temperature: 0.1,
             abortSignal: controller.signal,
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
               properties: {
-                grade: {
-                  type: Type.STRING,
-                  description: 'Assigned quality grade: A, B, or C',
-                },
-                quality_score: {
+                total_items_visible: {
                   type: Type.NUMBER,
-                  description: 'Overall quality score from 0 to 100',
+                  description: 'Count of individual produce items clearly visible and countable',
                 },
-                defect_percentage: {
+                defective_items_count: {
                   type: Type.NUMBER,
-                  description: 'Estimated percentage of visible produce with defects from 0 to 100',
+                  description: 'Count of visible items with at least one listed defect',
                 },
                 size_class: {
                   type: Type.STRING,
@@ -228,9 +259,8 @@ async function createServer() {
                 },
               },
               required: [
-                'grade',
-                'quality_score',
-                'defect_percentage',
+                'total_items_visible',
+                'defective_items_count',
                 'size_class',
                 'defects_found',
                 'explanation',
@@ -248,7 +278,7 @@ async function createServer() {
         }
 
         const rawText = (response.text ?? '').trim();
-        return validateAndNormalizePayload(rawText);
+        return validateAndNormalizePayload(rawText, gradeRules);
       } finally {
         clearTimeout(timer);
       }
@@ -282,7 +312,7 @@ async function createServer() {
       if (errObj?.name === 'AbortError' || message.toLowerCase().includes('abort')) {
         res.status(504).json({
           code: 'TIMEOUT',
-          error: 'Photo check timed out after 20 seconds. Try again with a smaller photo or steady network.',
+          error: 'Photo check timed out after 25 seconds. Try again with a smaller photo or steady network.',
         });
         return;
       }
@@ -296,15 +326,30 @@ async function createServer() {
       }
 
       if (
-        status === 400 ||
         status === 401 ||
         status === 403 ||
         message.includes('API_KEY_INVALID') ||
         message.includes('PERMISSION_DENIED')
       ) {
-        res.status(status >= 400 ? status : 401).json({
+        res.status(status || 401).json({
           code: 'INVALID_KEY',
           error: 'Gemini API key is invalid or lacks permission. Check Settings > Secrets.',
+        });
+        return;
+      }
+
+      if (status === 404 || /model.+(not found|not supported|does not exist)/i.test(message)) {
+        res.status(502).json({
+          code: 'MODEL_UNAVAILABLE',
+          error: `The configured Gemini model "${GRADING_MODEL}" is unavailable. Set GEMINI_MODEL to a vision-capable model enabled for your API key, then restart the server.`,
+        });
+        return;
+      }
+
+      if (status === 400) {
+        res.status(422).json({
+          code: 'MODEL_REQUEST_INVALID',
+          error: 'Gemini rejected this grading request. Check that the selected model supports image input and structured JSON output, then try again.',
         });
         return;
       }

@@ -24,6 +24,11 @@ interface HomeScreenProps {
   };
   bestMarket: MandiMarket;
   effectiveBestPrice: number;
+  priceRecommendation: {
+    action: 'HOLD' | 'SELL_SOON';
+    holdUntilDate: string;
+    pctAboveToday: number;
+  };
   officerUpdate: OfficialPriceOverride | null;
   alerts: SmartAlertItem[];
   offlinePreview: boolean;
@@ -37,6 +42,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   crop,
   bestMarket,
   effectiveBestPrice,
+  priceRecommendation,
   officerUpdate,
   alerts,
   offlinePreview,
@@ -130,6 +136,23 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
               Last updated: {bestMarket.lastUpdated} · {t.demoDataLabel}
             </p>
+            <span
+              className="inline-flex mt-2 text-[12px] font-semibold px-2.5 py-1 rounded-full"
+              style={{
+                backgroundColor:
+                  priceRecommendation.action === 'HOLD'
+                    ? 'var(--fs-success-soft)'
+                    : 'var(--fs-warning-soft)',
+                color:
+                  priceRecommendation.action === 'HOLD'
+                    ? 'var(--fs-success)'
+                    : 'var(--fs-warning)',
+              }}
+            >
+              {priceRecommendation.action === 'HOLD'
+                ? `${t.prices.holdTill} ${priceRecommendation.holdUntilDate} · +${priceRecommendation.pctAboveToday.toFixed(1)}%`
+                : t.prices.sellSoon}
+            </span>
             {officerUpdate && (
               <p className="text-[12px] font-semibold" style={{ color: 'var(--fs-primary)' }}>
                 {t.prices.officerUpdatedPrefix} {officerUpdate.effectiveDate}

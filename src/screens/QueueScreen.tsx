@@ -91,10 +91,11 @@ export const QueueScreen: React.FC<QueueScreenProps> = ({
       return updated;
     });
     onConfirmToken(nextToken);
+    if (typeof navigator !== 'undefined') navigator.vibrate?.(30);
   };
 
   const tokenCard = activeToken ? (
-    <section className="fs-card p-6 space-y-4">
+    <section className="fs-card p-6 space-y-4 fs-pop">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Ticket className="w-5 h-5" style={{ color: 'var(--fs-primary)' }} />

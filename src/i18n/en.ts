@@ -108,7 +108,7 @@ export const en: TranslationStrings = {
     invalidFileType: 'Please select an image file (JPG, PNG, WEBP, or HEIC). PDF or other files cannot be graded.',
     heicUnsupported: 'This browser cannot decode HEIC photos. Switch your phone camera to JPG (Most Compatible) or upload a JPG/PNG/WEBP photo.',
     offlinePhotoError: 'No internet connection. Reconnect to check a new photo, or tap "Load sample result".',
-    timeoutError: 'Photo check timed out after 20 seconds. Please try again with a steady connection.',
+    timeoutError: 'Photo check timed out after 30 seconds. Please try again with a steady connection.',
     quotaError: 'AI grading limit reached for now. Please wait a minute or tap "Load sample result".',
     keyError: 'AI grading key is missing or invalid on the server. Check Settings > Secrets.',
     invalidCropPhotoMsg: 'This doesn\'t look like {crop}. Try again with the crop spread on a plain surface in daylight.',

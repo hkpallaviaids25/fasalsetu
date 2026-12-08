@@ -12,6 +12,8 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { GradeRing } from '../components/GradeRing';
+import { ScanOverlay } from '../components/ScanOverlay';
 import { useI18n } from '../i18n';
 import { GradeLetter, GradingResult, UserRole } from '../types';
 
@@ -19,6 +21,7 @@ interface QualityScreenProps {
   crop: {
     id: string;
     name: string;
+    emoji: string;
     sampleImage: string;
     defectTypes: string[];
     gradeRules: Record<string, { label: string; maxDefectPct: number; priceFactor: number }>;
@@ -44,9 +47,9 @@ interface QualityScreenProps {
 }
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_DIMENSION_PX = 1280;
-const JPEG_QUALITY = 0.8;
-const CLIENT_TIMEOUT_MS = 20000;
+const MAX_DIMENSION_PX = 1600;
+const JPEG_QUALITY = 0.85;
+const CLIENT_TIMEOUT_MS = 30000;
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -395,6 +398,7 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
 
       onSetGradingResult(result);
       setOfficerGrade(result.grade);
+      if (typeof navigator !== 'undefined') navigator.vibrate?.(30);
     } catch (err: unknown) {
       if (cancelRequestedRef.current) {
         return;
@@ -529,12 +533,6 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
   const activeGrade = gradingResult?.grade || 'B';
   const gradeRule = crop.gradeRules[activeGrade] || crop.gradeRules.B;
 
-  const gradeBadgeStyle = (grade: GradeLetter) => {
-    if (grade === 'A') return { bg: 'var(--fs-success-soft)', fg: 'var(--fs-success)' };
-    if (grade === 'B') return { bg: 'var(--fs-warning-soft)', fg: 'var(--fs-warning)' };
-    return { bg: 'var(--fs-danger-soft)', fg: 'var(--fs-danger)' };
-  };
-
   const invalidCropDetected = Boolean(
     gradingResult && gradingResult.is_valid_crop_photo === false
   );
@@ -546,8 +544,17 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
   );
 
   const displayedPreview = previewUrl || gradingResult?.imagePreview || null;
+  const photoGuideLabel =
+    lang === 'hi'
+      ? 'दिन की रोशनी · एक परत · 30–40 सेमी'
+      : lang === 'kn'
+        ? 'ಹಗಲು ಬೆಳಕು · ಒಂದೇ ಪದರ · 30–40 ಸೆಂ.ಮೀ'
+        : lang === 'mr'
+          ? 'दिवसाचा प्रकाश · एक थर · 30–40 सेंमी'
+          : 'Daylight · One layer · 30–40 cm';
 
   return (
+    <>
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
       {/* Left Column: Capture / Upload / Drag-and-Drop */}
       <section
@@ -573,6 +580,41 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
           <p className="text-[14px] mt-1" style={{ color: 'var(--fs-text-muted)' }}>
             {t.quality.uploadHint}
           </p>
+          <p className="text-[12px] mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: 'var(--fs-card-muted)', color: 'var(--fs-text-muted)' }}>
+            {lang === 'hi'
+              ? 'उपज को सफ़ेद कपड़े पर एक परत में फैलाएं, दिन की रोशनी में 30-40 सेमी दूर से फ़ोटो लें।'
+              : lang === 'kn'
+                ? 'ಬೆಳೆಯನ್ನು ಒಂದು ಬಿಳಿ ಬಟ್ಟೆಯ ಮೇಲೆ ಒಂದೇ ಹಂತದಲ್ಲಿ ಹರಡಿ, ಹಗಲು ಬೆಳಕಿನಲ್ಲಿ 30-40 ಸೆಂ.ಮೀ ದೂರದಿಂದ ಚಿತ್ರ ತೆಗೆಯಿರಿ.'
+                : lang === 'mr'
+                  ? 'उत्पादन पांढऱ्या कापडावर एक थरात पसरवा; दिवसा उजेडात 30-40 सेंमी अंतरावरून फोटो काढा.'
+                  : 'Spread produce in one layer on a plain cloth, photograph in daylight from 30-40 cm away.'}
+          </p>
+        </div>
+
+        <div
+          className="relative h-36 rounded-2xl border-2 border-dashed flex items-center justify-center"
+          style={{
+            borderColor: 'var(--fs-primary)',
+            backgroundColor: 'var(--fs-primary-soft)',
+          }}
+        >
+          <div className="text-center space-y-1 px-8">
+            <span className="text-[40px]" aria-hidden="true">{crop.emoji}</span>
+            <p className="text-[13px] font-semibold">{photoGuideLabel}</p>
+          </div>
+          {[
+            'top-2 left-2 border-t-4 border-l-4',
+            'top-2 right-2 border-t-4 border-r-4',
+            'bottom-2 left-2 border-b-4 border-l-4',
+            'bottom-2 right-2 border-b-4 border-r-4',
+          ].map((corner) => (
+            <span
+              key={corner}
+              className={`absolute w-6 h-6 rounded-sm ${corner}`}
+              style={{ borderColor: 'var(--fs-primary)' }}
+              aria-hidden="true"
+            />
+          ))}
         </div>
 
         <input
@@ -769,11 +811,11 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
               </button>
             </div>
             {displayedPreview && (
-              <img
+              <ScanOverlay
                 src={displayedPreview}
                 alt={`${localizedCrop} batch preview`}
-                referrerPolicy="no-referrer"
-                className="w-full h-48 object-cover rounded-xl"
+                analyzing
+                label={t.quality.analyzingText}
               />
             )}
             <div className="grid grid-cols-3 gap-2">
@@ -857,7 +899,7 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
         {/* Valid grading result */}
         {!loading && gradingResult && !invalidCropDetected && (
           <>
-            <section className="fs-card p-4 space-y-4">
+            <section className="fs-card p-4 space-y-4 fs-pop">
               {displayedPreview && (
                 <div className="space-y-2">
                   <div className="overflow-hidden rounded-xl border" style={{ borderColor: 'var(--fs-border)' }}>
@@ -924,15 +966,11 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center text-[20px] font-semibold"
-                    style={{
-                      backgroundColor: gradeBadgeStyle(gradingResult.grade).bg,
-                      color: gradeBadgeStyle(gradingResult.grade).fg,
-                    }}
-                  >
-                    {gradingResult.grade}
-                  </div>
+                  <GradeRing
+                    grade={gradingResult.grade}
+                    score={gradingResult.quality_score}
+                    ariaLabel={`${t.track.gradeLabel} ${gradingResult.grade}, ${t.quality.qualityScore} ${gradingResult.quality_score}/100`}
+                  />
                   <div>
                     <p className="text-[16px] font-semibold">{gradeRule.label}</p>
                     <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
@@ -980,15 +1018,7 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
-                <div className="fs-card-muted p-3">
-                  <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
-                    {t.quality.qualityScore}
-                  </p>
-                  <p className="font-mono-num text-[20px] font-semibold mt-0.5">
-                    {gradingResult.quality_score}/100
-                  </p>
-                </div>
+              <div className="grid grid-cols-2 gap-2">
                 <div className="fs-card-muted p-3">
                   <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
                     {t.quality.defectPct}
@@ -1060,7 +1090,7 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
                   <button
                     type="button"
                     onClick={onProceedToSell}
-                    className="fs-tap flex-1 min-h-[48px] px-4 rounded-xl text-white text-[16px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                    className="fs-tap hidden md:flex flex-1 min-h-[48px] px-4 rounded-xl text-white text-[16px] font-semibold items-center justify-center gap-2 cursor-pointer"
                     style={{ backgroundColor: 'var(--fs-primary)' }}
                   >
                     <span>{t.quality.proceedToSell}</span>
@@ -1155,5 +1185,26 @@ export const QualityScreen: React.FC<QualityScreenProps> = ({
         )}
       </div>
     </div>
+    {role === 'farmer' && gradingResult && !invalidCropDetected && (
+      <div
+        className="fixed inset-x-0 z-30 px-4 py-2 md:hidden border-t backdrop-blur"
+        style={{
+          bottom: 'calc(60px + env(safe-area-inset-bottom))',
+          backgroundColor: 'color-mix(in srgb, var(--fs-bg) 92%, transparent)',
+          borderColor: 'var(--fs-border)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={onProceedToSell}
+          className="fs-tap w-full min-h-[48px] rounded-xl text-white text-[16px] font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+          style={{ backgroundColor: 'var(--fs-primary)' }}
+        >
+          <span>{t.quality.proceedToSell}</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    )}
+    </>
   );
 };

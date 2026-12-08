@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
@@ -13,6 +13,7 @@ import { useI18n } from '../i18n';
 import { BatchRecord, GradeLetter, UserRole } from '../types';
 import { DigitalGradingRecordModal } from '../components/DigitalGradingRecordModal';
 import { BatchReportPayload } from '../components/BatchReportView';
+import { getGradeColors } from '../lib/gradeColors';
 
 interface TrackScreenProps {
   batch: BatchRecord;
@@ -41,6 +42,15 @@ export const TrackScreen: React.FC<TrackScreenProps> = ({
   const localizedCrop = getCropName(batch.cropId, batch.cropName);
   const allCompleted = batch.currentStageIndex >= batch.stages.length - 1;
   const quintals = (batch.quantityKg / 100).toFixed(2);
+  const gradeColors = getGradeColors(batch.grade);
+  const wasComplete = useRef(allCompleted);
+
+  useEffect(() => {
+    if (!wasComplete.current && allCompleted && typeof navigator !== 'undefined') {
+      navigator.vibrate?.(30);
+    }
+    wasComplete.current = allCompleted;
+  }, [allCompleted]);
 
   const reportPayload: BatchReportPayload = useMemo(
     () => ({
@@ -95,8 +105,8 @@ export const TrackScreen: React.FC<TrackScreenProps> = ({
               <span
                 className="inline-block text-[14px] font-semibold px-3 py-1 rounded-xl"
                 style={{
-                  backgroundColor: 'var(--fs-primary-soft)',
-                  color: 'var(--fs-primary)',
+                  backgroundColor: gradeColors.background,
+                  color: gradeColors.foreground,
                 }}
               >
                 Grade {batch.grade}
@@ -174,12 +184,16 @@ export const TrackScreen: React.FC<TrackScreenProps> = ({
             type="button"
             disabled={allCompleted}
             onClick={onSimulateNextStage}
-            className="fs-tap w-full min-h-[48px] rounded-xl text-white font-semibold text-[16px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+            className={`fs-tap w-full min-h-[48px] rounded-xl text-white font-semibold text-[16px] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${allCompleted ? 'fs-pop' : ''}`}
             style={{
               backgroundColor: allCompleted ? 'var(--fs-success)' : 'var(--fs-primary)',
             }}
           >
-            <Play className="w-4 h-4" />
+            {allCompleted ? (
+              <CheckCircle2 className="w-5 h-5 fs-pop" />
+            ) : (
+              <Play className="w-4 h-4" />
+            )}
             <span>{allCompleted ? t.track.allStagesDone : t.track.simulateNextStage}</span>
           </button>
         </section>

@@ -136,10 +136,54 @@ textarea:focus-visible {
   animation: fs-shimmer 1.4s ease-in-out infinite;
 }
 
+@keyframes fs-scan {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+.fs-scan-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--fs-leaf), transparent);
+  box-shadow: 0 0 18px 4px var(--fs-leaf);
+  animation: fs-scan 1.8s ease-in-out infinite;
+}
+
+@keyframes fs-pop {
+  from {
+    transform: scale(0.94);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.fs-pop {
+  animation: fs-pop 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fs-tap,
   .fs-skeleton,
-  .fs-progress-bar {
+  .fs-progress-bar,
+  .fs-scan-line,
+  .fs-pop {
     animation: none !important;
     transition: none !important;
   }

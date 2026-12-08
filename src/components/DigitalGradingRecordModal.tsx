@@ -1,8 +1,9 @@
 import React from 'react';
-import { Printer, X } from 'lucide-react';
+import { Printer, Share2, X } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Logo } from './Logo';
 import { useI18n } from '../i18n';
+import { getGradeColors } from '../lib/gradeColors';
 import { BatchRecord } from '../types';
 
 interface DigitalGradingRecordModalProps {
@@ -19,6 +20,7 @@ export const DigitalGradingRecordModal: React.FC<DigitalGradingRecordModalProps>
   reportUrl,
 }) => {
   const { t, getCropName } = useI18n();
+  const gradeColors = getGradeColors(batch.grade);
 
   if (!open) return null;
 
@@ -85,7 +87,7 @@ export const DigitalGradingRecordModal: React.FC<DigitalGradingRecordModalProps>
               <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
                 {t.track.gradeLabel}
               </p>
-              <p className="font-semibold">
+              <p className="font-semibold" style={{ color: gradeColors.foreground }}>
                 Grade {batch.grade} ({batch.gradeFactor.toFixed(2)}x)
                 {batch.overriddenByOfficer && (
                   <span
@@ -155,6 +157,18 @@ export const DigitalGradingRecordModal: React.FC<DigitalGradingRecordModalProps>
         </div>
 
         <div className="mt-5 flex gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => {
+              const text = `${getCropName(batch.cropId, batch.cropName)} - Grade ${batch.grade} | ${batch.quantityKg} kg | Batch ${batch.batchId}\n${reportUrl}`;
+              window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+            }}
+            className="fs-tap min-h-[44px] px-4 rounded-xl border text-[14px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            style={{ borderColor: 'var(--fs-border)' }}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>WhatsApp</span>
+          </button>
           <button
             type="button"
             onClick={() => window.print()}

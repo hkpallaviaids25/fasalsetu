@@ -2,6 +2,8 @@ import React from 'react';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useI18n } from '../i18n';
+import { getGradeColors } from '../lib/gradeColors';
+import { GradeLetter } from '../types';
 
 export interface BatchReportPayload {
   batchId: string;
@@ -22,6 +24,9 @@ interface BatchReportViewProps {
 
 export const BatchReportView: React.FC<BatchReportViewProps> = ({ report, onBackToApp }) => {
   const { t } = useI18n();
+  const reportGrade: GradeLetter =
+    report.grade === 'A' || report.grade === 'B' || report.grade === 'C' ? report.grade : 'B';
+  const gradeColors = getGradeColors(reportGrade);
 
   return (
     <div className="min-h-screen flex justify-center p-3 sm:p-6">
@@ -64,8 +69,8 @@ export const BatchReportView: React.FC<BatchReportViewProps> = ({ report, onBack
                 <p className="text-[12px]" style={{ color: 'var(--fs-text-muted)' }}>
                   {t.track.gradeLabel}
                 </p>
-                <p className="text-[20px] font-semibold" style={{ color: 'var(--fs-primary)' }}>
-                  Grade {report.grade}
+                <p className="text-[20px] font-semibold" style={{ color: gradeColors.foreground }}>
+                  Grade {reportGrade}
                 </p>
               </div>
             </div>

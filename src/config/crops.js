@@ -48,7 +48,7 @@ export const CROPS_CONFIG = [
     unit: 'kg',
     defaultQuantityKg: 840,
     sampleImage: '/src/assets/images/sample_tomato_batch_1794887392104.jpg',
-    defectTypes: ['cracks', 'blemishes', 'over-ripeness', 'sunscald', 'soft spots'],
+    defectTypes: ['cracks', 'blemishes', 'over-ripeness', 'dark red wrinkled skin', 'sunscald', 'soft spots'],
     sizeClasses: ['Large (>60g)', 'Medium (40-60g)', 'Small (<40g)'],
     gradeRules: {
       A: { label: 'Grade A (Firm Table)', maxDefectPct: 5, priceFactor: 1.0 },
